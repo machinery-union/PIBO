@@ -1,29 +1,10 @@
-# PIBO — Panel-In, Breadth-Out
+# PIBO: Panel-In, Breadth-Out
 
-PIBO is a machine-learning **pipeline** that predicts whether a dengue (DENV)
-antibody neutralizes a target strain from a small panel of IC₅₀ measurements,
-without requiring antibody sequences or structures. E-protein identities are used
-to retrieve precomputed ESM-2 epitope-bin embeddings.
+PIBO predicts whether a dengue (DENV) antibody neutralizes a target strain from a small panel of IC₅₀ measurements and the target strain's E-protein GenBank accession. It does not require antibody sequences or structures.
 
-This repository contains only the model-training/evaluation and inference scripts,
-the frozen model, and the supporting files that are not distributed through the
-journal Supplementary Data or Zenodo. Internal development files and intermediate
-analysis pipelines are not included.
+This repository contains the frozen model, inference code, a 282-strain demonstration cache, and utilities for retrieving public E-protein records and generating six-epitope-bin ESM-2 embeddings.
 
-## 1. Three non-duplicated distribution channels
-
-| Channel | Contents |
-|---|---|
-| Scientific Reports Supplementary Data | Nine CSV files: curated measurements, feature matrices, out-of-fold probabilities, frozen predictions, and the E-protein accession/status manifest |
-| Zenodo | `bin_pooled.npz`: the complete 8,487-strain ESM-2 six-bin embedding cache (~244 MB) |
-| GitHub | Six scripts, the frozen RF model and configuration, `center_mu.npz`, `e_coords_all.csv`, `E_full_8487.fasta`, documentation, and dependency information |
-
-The Supplementary Data CSV files and `bin_pooled.npz` are **not duplicated in this repository**.
-To run the scripts, assemble the three channels as described below.
-
-Zenodo record: **[https://zenodo.org/records/24522271](https://zenodo.org/records/24522271)**
-
-## 2. Repository contents
+## Included files
 
 ```text
 .
@@ -31,134 +12,45 @@ Zenodo record: **[https://zenodo.org/records/24522271](https://zenodo.org/record
 ├── LICENSE
 ├── requirements.txt
 ├── SHA256SUMS.txt
-├── reproduce_training_49d.py
-├── reproduce_blind1.py
-├── evaluate_blind2.py
 ├── pibo_inference.py
 ├── predict_anchor_panel.py
-├── example_predict.py
+├── fetch_ncbi_eprotein.py
+├── generate_epitope_bin_embeddings.py
 └── data/
     ├── final_model_rf49.joblib
     ├── final_model_config_49d.json
     ├── center_mu.npz
     └── eprotein/
-        ├── e_coords_all.csv
-        └── E_full_8487.fasta
+        ├── bin_pooled.npz
+        └── e_coords_all.csv
 ```
 
-- `reproduce_training_49d.py`: training LOGO-CV artifact evaluation, with optional refitting.
-- `reproduce_blind1.py`: Blind-1 evaluation and frozen-prediction verification.
-- `evaluate_blind2.py`: Blind-2 evaluation from the released censored labels and predictions.
-- `pibo_inference.py`: 49-feature construction and prediction library/CLI.
-- `predict_anchor_panel.py`: prediction from the fixed four-anchor panel.
-- `example_predict.py`: a leave-one-out demonstration using a released training antibody.
+The demonstration cache covers 282 strains (DENV1 71, DENV2 78, DENV3 69, DENV4 64). Inference is limited to accessions in this cache unless a compatible embedding is generated separately.
 
-The complete E-protein FASTA is included as a convenience copy. The original NCBI
-Protein/Nucleotide records referenced by `E_full_8487_accession_manifest.csv` remain
-the primary sequence sources.
+## Installation
 
-## 3. Assemble the release
-
-### 3.1 Add the Supplementary Data
-
-Download the nine Supplementary Data CSV files from the journal and place them in
-`data/` with their filenames unchanged.
-
-| Supplementary file | Destination in this repository |
-|---|---|
-| `PIBO_train_859.csv` | `data/PIBO_train_859.csv` |
-| `PIBO_blind1_82.csv` | `data/PIBO_blind1_82.csv` |
-| `PIBO_blind2_40.csv` | `data/PIBO_blind2_40.csv` |
-| `features_train_49d.csv` | `data/features_train_49d.csv` |
-| `features_blind1_49d.csv` | `data/features_blind1_49d.csv` |
-| `oof_final_model_49d.csv` | `data/oof_final_model_49d.csv` |
-| `blind1_predictions_300105.csv` | `data/blind1_predictions_300105.csv` |
-| `blind2_predictions_300105.csv` | `data/blind2_predictions_300105.csv` |
-| `E_full_8487_accession_manifest.csv` | `data/E_full_8487_accession_manifest.csv` |
-
-`E_full_8487_accession_manifest.csv` provides provenance and is not required by the
-three evaluation commands.
-
-### 3.2 Add the Zenodo cache
-
-Download `bin_pooled.npz` from **[https://zenodo.org/records/24522271](https://zenodo.org/records/24522271)** and place it at:
-
-```text
-data/eprotein/bin_pooled.npz
-```
-
-The cache contains 8,487 keys, each holding an uncentered `(6, 1280)` float32
-array. The loader subtracts `center_mu.npz` once; do not centre the arrays again.
-
-## 4. Environment
-
-The released commands were tested with Python 3.12.3 and:
-
-```text
-numpy==2.4.6
-pandas==3.0.5
-scipy==1.18.0
-scikit-learn==1.9.0
-joblib==1.5.3
-```
-
-Create an isolated environment and install the pinned dependencies:
+Python 3.12 is recommended.
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
 ```
 
-The optional exact LOGO refit (`--retrain-logo`) requires a separate environment
-with `scikit-learn==1.6.1`; the script enforces this requirement.
+## Run inference
 
-## 5. Reproduce the core evaluations
+### Fixed four-anchor panel
 
-Run from the repository root after adding the Supplementary Data files required for
-evaluation:
+Provide four IC₅₀ values in DENV1–DENV4 order and one or more cached target accessions:
 
 ```bash
-python reproduce_training_49d.py
-python reproduce_blind1.py
-python evaluate_blind2.py
-```
-
-Expected aggregate results:
-
-| Evaluation | Pairs | AUC | AUC 95% CI | Accuracy |
-|---|---:|---:|---:|---:|
-| Training OOF (LOGO-CV) | 859 | 0.930289 | [0.913718, 0.945550] | 0.845169 |
-| Blind-1 | 82 | 0.917193 | [0.843926, 0.970141] | 0.865854 |
-| Blind-2 | 40 | 0.753247 | [0.548476, 0.921569] | 0.725000 |
-
-These commands evaluate the released feature/prediction artifacts. They do not
-rebuild ESM-2 embeddings or regenerate the 49-dimensional matrices. Blind-2 is
-evaluation-only; its continuous measurements and 49-dimensional matrix are not
-part of the release.
-
-To refit all 194 antibody-level LOGO folds from `features_train_49d.csv` and compare
-the probabilities with `oof_final_model_49d.csv`:
-
-```bash
-python reproduce_training_49d.py --retrain-logo
-```
-
-This optional command requires `scikit-learn==1.6.1` and does not replace the
-frozen deployment model.
-
-## 6. Run inference
-
-After adding the Zenodo cache, supply four anchor IC₅₀ values in DENV1–DENV4 order:
-
-```bash
-python predict_anchor_panel.py \
+python3 predict_anchor_panel.py \
     --ic50-ug-ml 0.01 0.1 1.0 10.0 \
     --target ACF49259.1 AAC59275.1 \
     --out anchor_panel_predictions.csv
 ```
 
-The fixed anchor identifiers are:
+The fixed anchors are:
 
 ```text
 DENV1  ACF49259.1
@@ -167,61 +59,95 @@ DENV3  ALS05358.1
 DENV4  AAX48017.1
 ```
 
-Use `--all-cached` to score every cache key. The output for a selected target set
-is a predicted-positive fraction; it is not automatically labelled global breadth.
+Use `--all-cached` to score every cached strain. The output includes the predicted neutralization probability and the label at a threshold of 0.5.
 
-Run the leave-one-out demonstration after adding `PIBO_train_859.csv` and the Zenodo
-cache:
+### General panel and target CSVs
 
 ```bash
-python example_predict.py
-python example_predict.py --antibody Group_0001
+python3 pibo_inference.py \
+    --model data/final_model_rf49.joblib \
+    --config data/final_model_config_49d.json \
+    --bin-pooled data/eprotein/bin_pooled.npz \
+    --center-mu data/center_mu.npz \
+    --coords data/eprotein/e_coords_all.csv \
+    --panel panel.csv \
+    --target target.csv \
+    --out predictions.csv
 ```
 
-`pibo_inference.py` can also be imported as a library or run as a CLI. A panel
-table contains `antibody_id`, `eprotein_id`, and `log10_ic50_ug_ml`; a target table
-contains `antibody_id` and `eprotein_id`. Optional sequence/serotype columns can be
-used as fallbacks. Targets absent from the 8,487-strain cache are skipped.
+Input columns:
 
-## 7. Reproduction boundary
+```text
+panel.csv:   antibody_id, eprotein_id, log10_ic50_ug_ml
+target.csv:  antibody_id, eprotein_id
+```
 
-The release supports:
+Strains absent from the cache are skipped. The model uses 49 features: 23 panel IC₅₀ summary statistics, 18 epitope-bin cosine similarities, 4 nearest-neighbour terms, and 4 target-serotype indicators. Their names and order are listed in `data/final_model_config_49d.json`.
 
-1. artifact-level reproduction of the three reported core evaluations;
-2. optional LOGO refitting from the released training feature matrix;
-3. inference for strains present in the complete Zenodo cache.
+## Retrieve E-protein source records
 
-It does not provide a turnkey ESM-2 regeneration pipeline for new sequences, and
-it does not reproduce every intermediate analysis or figure in the internal
-research directory. New out-of-cache targets require a compatible embedding to be
-generated separately before feature construction.
+`fetch_ncbi_eprotein.py` reads the accession manifest supplied as Supplementary Data 1, downloads available NCBI records, and extracts explicitly annotated E proteins.
 
-## 8. Data dictionary and labels
+```bash
+python3 fetch_ncbi_eprotein.py \
+    --manifest /path/to/SD_E_full_8487_accession_manifest.csv \
+    --output-dir rebuild/eprotein
+```
 
-`PIBO_train_859.csv` and `PIBO_blind1_82.csv` contain antibody and strain
-identifiers, E-protein accession and sequence fields, serotype, IC₅₀/log10(IC₅₀),
-and literature or patent provenance. The binary training label is `1` when
-IC₅₀ ≤ 1 µg/mL and `0` otherwise.
+Outputs:
 
-`PIBO_blind2_40.csv` provides censored Blind-2 classes `<1`, `1-10`, and `>10`
-(33/1/6 records); only `<1` is positive. `features_train_49d.csv` and
-`features_blind1_49d.csv` contain the 49 model inputs. `oof_final_model_49d.csv`
-contains antibody-level LOGO-CV probabilities, while `blind1_predictions_300105.csv`
-and `blind2_predictions_300105.csv` contain frozen predictions.
-`E_full_8487_accession_manifest.csv` maps the released identifiers to their NCBI
-source records and record statuses.
+- `e_proteins.fasta`: retrieved and extracted E proteins;
+- `retrieval_report.csv`: record-level status and extraction details;
+- `retrieval_summary.json`: aggregate counts;
+- `source_cache.jsonl`: cached responses for resumable retrieval.
 
-## 9. Integrity and licence
+Literature-derived variants and suppressed records are reported as expected skips rather than replaced with parent records. Other failures are listed in the retrieval report.
 
-From the repository root, before adding external files:
+Rerun the same command to resume. Use `--offline` to assemble cached responses without network access or `--max-records N` for a small run. Optional NCBI credentials can be supplied through the `NCBI_EMAIL` and `NCBI_API_KEY` environment variables.
+
+## Generate six-bin ESM-2 embeddings
+
+The script computes ESM-2 650M layer-33 residue representations, aligns each sequence to the best-scoring of the four anchor references using BLOSUM62 (gap open -10, gap extension -0.5), and mean-pools residues into six bins: `EDI`, `EDII`, `FL`, `EDE`, `EDIII`, and `EDIII_LR`.
+
+```bash
+python3 generate_epitope_bin_embeddings.py \
+    --fasta rebuild/eprotein/e_proteins.fasta \
+    --reference-fasta rebuild/eprotein/e_proteins.fasta \
+    --model-path /path/to/esm2_t33_650M_UR50D.pt \
+    --output-dir rebuild/esm2_bins \
+    --device auto \
+    --batch-size 2
+```
+
+The reference FASTA must contain the four anchor accessions listed above. Embedding generation additionally requires compatible `torch` and `fair-esm` installations and the local `esm2_t33_650M_UR50D.pt` weights, which are not bundled. See the [ESM repository](https://github.com/facebookresearch/esm) for the model implementation and weights.
+
+Outputs:
+
+- `bin_pooled.npz`: raw `(6,1280)` float32 array per successful strain;
+- `q2ref_cache.npz`: query-to-reference coordinate mappings;
+- `e_coords_all.csv`: strain-to-serotype lookup;
+- `generation_report.csv` and `summary.json`: run reports;
+- `checkpoints/`: per-strain checkpoints.
+
+Rerun the same command to resume from checkpoints. Use `--assemble-only` to rebuild the final files from checkpoints without loading ESM-2. The script does not regenerate the separately supplied frozen `center_mu.npz` used during inference.
+
+## Data availability
+
+The manuscript's Supplementary Data provide:
+
+1. `SD_E_full_8487_accession_manifest.csv`: accession-level sources for the 8,487 E-protein entries;
+2. `PIBO_train_859.csv`: curated training measurements;
+3. `PIBO_blind1_82.csv`: Blind-1 measurements;
+4. `PIBO_blind2_40.csv`: censored Blind-2 IC₅₀ classes and derived binary labels, without continuous IC₅₀ measurements.
+
+No new protein sequences were generated in the study. The original NCBI records remain the primary sequence sources. The complete 8,487-strain embedding cache and other derived feature and prediction files are available from the corresponding author on reasonable request.
+
+## Integrity and licence
+
+From the repository root:
 
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
 
-This manifest covers only the GitHub payload. The Zenodo record has a separate
-checksum manifest for the embedding cache.
-
-The code and documentation are distributed under the MIT License. Third-party
-models, dependencies, and source databases remain subject to their own terms.
-Cite the PIBO manuscript and the original data sources when reusing this release.
+The code and documentation are distributed under the MIT License. Third-party models, dependencies, and source databases remain subject to their own terms.
